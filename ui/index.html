@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' https://api.openai.com https://api.x.ai; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Aer — Desktop companion</title><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="#" aria-label="Aer home"><span class="brand-mark" aria-hidden="true">a</span>aer<span class="brand-note">Your desktop, in conversation.</span></a><div class="top-actions"><span id="connection" class="connection">Setting up</span><button id="compact" class="icon-button" title="Switch to floating window" aria-label="Switch to floating window">↗</button><button id="settings-button" class="quiet">Settings</button></div></header>
+  <main>
+    <section class="conversation" aria-label="Voice and commands">
+      <div class="intro"><span class="small-label">Desktop companion</span><h1>Say it.<br>Let’s do it.</h1><p>Work across your apps, without<br>breaking your train of thought.</p></div>
+      <div class="voice-stage">
+        <div class="sound-field" aria-hidden="true"><div class="ring ring-one"></div><div class="ring ring-two"></div><div class="wave" id="wave"></div></div>
+        <button id="voice-button" class="voice-button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg><span id="voice-label">Start talking</span></button>
+        <p id="voice-status" class="voice-status" aria-live="polite">Your microphone is off</p>
+        <button id="interrupt-reply" class="text-button" hidden>Interrupt reply</button>
+      </div>
+      <div id="review-panel" class="review-panel" hidden><strong>Review before continuing</strong><p id="review-summary"></p><div><button id="approve" class="primary">Approve this action</button><button id="reject" class="quiet">Cancel</button></div></div>
+      <div class="command-area"><form id="command-form"><label for="command" class="sr-only">Type a request</label><input id="command" placeholder="Or type what you’d like to do…" autocomplete="off" maxlength="8000"><button type="submit" class="send" aria-label="Run request">↵</button></form><div class="command-foot"><span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> to talk</span><button id="stop" class="stop-button"><span aria-hidden="true">■</span> Stop</button></div></div>
+    </section>
+    <aside class="workspace" aria-label="Session activity">
+      <div class="workspace-heading"><h2>Working with you</h2><span class="session-pill">This session</span></div>
+      <div class="status-row"><span id="state-dot" class="state-dot"></span><div><h3 id="state-title">Ready when you are</h3><p id="state-detail" aria-live="polite">Start with your voice or a typed request.</p></div></div>
+      <div class="screen-header"><span>Selected display</span><button id="preview-button" class="text-button">Check screen</button></div>
+      <div class="screen-preview" id="screen-preview"><img id="screen-image" alt="Latest observation of the selected display" hidden><div id="screen-empty"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="27" rx="3"/><path d="M17 41h14M24 34v7"/></svg><p>Screen access starts with you</p><span>Check your display before a task.</span></div></div>
+      <div class="activity-heading"><h3>Conversation & activity</h3><button id="clear" class="text-button">Clear</button></div>
+      <div class="knowledge-row"><span id="knowledge-status">Local knowledge</span><button id="refresh-knowledge" class="text-button">Refresh sources</button></div>
+      <ol id="activity" aria-live="polite" aria-relevant="additions"><li class="empty-activity">Your requests and completed steps will appear here.</li></ol>
+      <div class="desktop-note"><span aria-hidden="true">↖</span><p>Move your mouse to pause desktop actions.<br><strong>Ctrl + Shift + Esc</strong> stops the whole session.</p></div>
+    </aside>
+  </main>
+  <div id="toast" class="toast" role="alert" hidden></div>
+  <dialog id="settings-dialog"><form id="settings-form"><div class="dialog-heading"><div><span class="small-label">Make yourself at home</span><h2>Settings</h2></div><button type="button" id="close-settings" class="icon-button" aria-label="Close settings">×</button></div>
+    <label>Run models<select id="provider"><option value="local">Locally on this PC — no API charges</option><option value="openai">OpenAI cloud</option><option value="grok">Grok cloud (xAI)</option></select></label>
+    <div id="local-settings"><label>Local vision model<input id="local-model" value="qwen3-vl:2b-instruct" required></label><div class="field-grid"><label>Recognition language<select id="language"><option value="en">English</option><option value="auto">Auto-detect</option><option value="hi">Hindi</option></select></label><label>Local speaking voice<select id="local-voice"><option value="af_heart">Heart — US English</option><option value="af_bella">Bella — US English</option><option value="am_adam">Adam — US English</option><option value="bf_emma">Emma — UK English</option><option value="bm_george">George — UK English</option></select></label></div><p class="field-note">Whisper Small recognizes speech locally. Kokoro speaks English. The local voice is AI-generated. Changing recognition language does not add a new speaking language.</p></div>
+    <div id="cloud-settings" hidden>
+    <p class="field-note">An API key does not include free usage. Cloud voice and desktop requests consume API credits or paid balance. For no API charges, use the installed local models.</p><button type="button" id="use-free-local" class="quiet">Use local models — no API charges</button>
+    <label><span id="api-key-label">Cloud API key</span><input type="password" id="api-key" placeholder="Paste your API key" autocomplete="off"></label><p class="field-note" id="key-note">Encrypted with your Windows account. Never sent to the interface again.</p>
+    <div class="field-grid"><label>Desktop model<input id="model" required></label><label>Voice model<input id="voice-model" required></label></div>
+    <button type="button" id="test-connection" class="quiet">Test cloud connection</button><p id="connection-result" class="field-note" role="status" aria-live="polite">Checks key and model access without sending audio or screenshots.</p>
+    <div class="field-grid"><label>Speaking voice<select id="voice"><option value="marin">Marin</option><option value="cedar">Cedar</option><option value="alloy">Alloy</option><option value="coral">Coral</option><option value="sage">Sage</option><option value="verse">Verse</option></select></label><label>Action pace<select id="speed"><option value="balanced">Balanced</option><option value="deliberate">Deliberate</option></select></label></div>
+    </div>
+    <label>Display to work on<select id="monitor"></select></label>
+    <label class="check-label"><input id="daily-knowledge" type="checkbox" checked>Refresh public knowledge sources daily</label>
+    <p id="privacy-note" class="privacy-note">Local mode keeps your audio, screenshots, and model inference on this PC. Public feeds refresh over the internet while Aer is open; missed refreshes catch up on launch. The model is not retrained. Coverage is limited to the downloaded sources.</p>
+    <p id="settings-error" role="alert"></p><button class="primary save-button" type="submit">Save settings</button>
+  </form></dialog>
+  <script type="module" src="app.js"></script>
+</body></html>

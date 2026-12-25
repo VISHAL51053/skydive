@@ -1,0 +1,2 @@
+const {Knowledge}=require('../desktop/knowledge.cjs');
+new Knowledge().refresh(true).then(status=>{for(const source of status.sources)console.log(source.name,source.error?'FAILED: '+source.error:'Updated '+source.lastSuccess);console.log(status.count+' locally indexed entries');if(status.sources.every(s=>s.error))process.exitCode=1;}).catch(error=>{console.error(error.message);process.exitCode=1;});
