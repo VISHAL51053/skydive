@@ -2,7 +2,7 @@ const {_electron:electron}=require('playwright');
 const {join}=require('node:path');
 const assert=require('node:assert/strict');
 (async()=>{
-  const app=await electron.launch({args:['.'],env:{...process.env,OPENAI_API_KEY:'',AER_TEST_USER_DATA:join(process.cwd(),'artifacts/text-command-profile')},timeout:30000});
+  const app=await electron.launch({args:['.'],env:{...process.env,AER_TEST_USER_DATA:join(process.cwd(),'artifacts/text-command-profile')},timeout:30000});
   try{
     const page=await app.firstWindow();const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.getByText('Local mode',{exact:true}).waitFor({timeout:30000});

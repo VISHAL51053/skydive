@@ -1,14 +1,13 @@
 const {_electron:electron}=require('playwright');const {join}=require('node:path');const fs=require('node:fs');const assert=require('node:assert/strict');
 (async()=>{
   fs.mkdirSync('artifacts',{recursive:true});
-  const application=await electron.launch({args:['.'],env:{...process.env,OPENAI_API_KEY:'',AER_TEST_USER_DATA:join(process.cwd(),'artifacts/test-user-data')},timeout:30000});
+  const application=await electron.launch({args:['.'],env:{...process.env,AER_TEST_USER_DATA:join(process.cwd(),'artifacts/test-user-data')},timeout:30000});
   try{
     const page=await application.firstWindow();const errors=[];page.on('pageerror',error=>errors.push(error.message));
-    await page.getByText('Local mode',{exact:true}).waitFor({timeout:20000});
+    await page.getByText('Local Ollama mode',{exact:true}).waitFor({timeout:20000});
     await page.screenshot({path:'artifacts/aer-desktop.png'});
     await page.getByRole('button',{name:'Settings',exact:true}).click();
-    await page.getByRole('dialog').waitFor();assert.equal(await page.locator('#api-key').inputValue(),'');
-    assert.equal(await page.locator('#provider').inputValue(),'local');assert.equal(await page.locator('#cloud-settings').isVisible(),false);
+    await page.getByRole('dialog').waitFor();
     assert.equal(await page.locator('#local-voice').inputValue(),'af_heart');
     await page.getByRole('button',{name:'Close settings',exact:true}).click();
     await page.locator('#command').fill('What is 24 times 7?');

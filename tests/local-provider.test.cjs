@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {LocalProvider,answerArithmetic,isKnowledgeQuestion,RESULT_SCHEMA}=require('../desktop/local-provider.cjs');
+const {LocalProvider,answerArithmetic,answerConversation,isKnowledgeQuestion,RESULT_SCHEMA}=require('../desktop/local-provider.cjs');
 function provider(model='qwen3-vl:2b-instruct') {
   return new LocalProvider({settings:()=>({localModel:model}),runtime:{ensure:async()=>{}},knowledge:{search:()=>[]}});
 }
@@ -19,11 +19,23 @@ test('current questions without recent evidence abstain without inference',async
   assert.match(answer.message,/do not have a recent source/);assert.deepEqual(answer.sources,[]);
   assert.equal(fetch.mock.callCount(),0);
 });
+test('stable questions do not search or cite the local news feeds',async()=>{
+  const local=provider();let searches=0;local.knowledge.search=()=>{searches++;return [{title:'Unrelated',summary:'Unrelated',publishedAt:'',retrievedAt:'',source:'Feed'}];};local.chat=async()=>({message:'Gravity is attraction between masses.',citations:[]});
+  const answer=await local.answer('Explain gravity',new AbortController().signal);
+  assert.equal(searches,0);assert.deepEqual(answer.sources,[]);
+});
 test('simple spoken arithmetic can be answered locally without a model call',()=>{
   assert.equal(answerArithmetic('What is 24 times 7?'),'168');
   assert.equal(answerArithmetic('18 divided by 3'),'6');
   assert.equal(answerArithmetic('What is 5 plus 9?'),'14');
   assert.equal(answerArithmetic('Open Calculator'),null);
+});
+test('identity and greeting prompts are answered locally without knowledge citations',()=>{
+  assert.equal(answerConversation('Hi'),'Hello! How can I assist you today?');
+  assert.equal(answerConversation('what is you name'),"I'm Aer, your local desktop assistant.");
+  assert.equal(answerConversation("what's your name?"),"I'm Aer, your local desktop assistant.");
+  assert.equal(answerConversation('Who are you?'),"I'm Aer, your local desktop assistant.");
+  assert.equal(answerConversation('Tell me about NASA'),null);
 });
 test('ordinary conversation does not invoke desktop control',()=>{
   for(const text of ['Hello','Can you help me?','Explain gravity','Write a short poem'])assert.equal(isKnowledgeQuestion(text),true,text);

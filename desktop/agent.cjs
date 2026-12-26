@@ -16,7 +16,7 @@ class Agent {
       this.emit({type:'task',task});
       for(let step=0;step<60;step++){
         check();this.emit({type:'state',state:'observing',message:'Looking at your screen'});
-        const started=Date.now();const frame=await this.bridge.request({op:'capture',monitor:this.settings().monitor,maxWidth:this.settings().provider==='local'?1024:1440});check();
+        const started=Date.now();const frame=await this.bridge.request({op:'capture',monitor:this.settings().monitor,maxWidth:1024});check();
         this.emit({type:'frame',image:frame.image,width:frame.width,height:frame.height});
         this.emit({type:'state',state:'thinking',message:'Choosing the next step'});
         const result=await this.provider.next({task,frame,history:run.history,signal});check();
@@ -28,7 +28,7 @@ class Agent {
           check();
           // Review involves human input: re-observe instead of executing stale coordinates.
           run.history.push({summary:action.summary,reviewed:true,instruction:'User approved this specific action. Re-observe and perform it only if the target is unchanged.'});
-          const refreshed=await this.bridge.request({op:'capture',monitor:this.settings().monitor,maxWidth:this.settings().provider==='local'?1024:1440});check();
+          const refreshed=await this.bridge.request({op:'capture',monitor:this.settings().monitor,maxWidth:1024});check();
           const recheck=await this.provider.next({task:task+'\nThe user approved this exact pending action: '+JSON.stringify(result.action)+'. Re-identify its target in the current screen. Do not broaden the approval.',frame:refreshed,history:run.history,signal});check();
           if(!recheck.action || recheck.action.type!==result.action.type || recheck.action.text!==result.action.text || JSON.stringify(recheck.action.keys)!==JSON.stringify(result.action.keys))throw new Error('Action changed after review. Please issue the request again.');
           await this.perform(validateAction(recheck.action,refreshed),refreshed,signal);
