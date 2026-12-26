@@ -4,51 +4,64 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self' http://127.0.0.1:11435; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="theme-color" content="#f5f4f0">
-  <title>Aer — Local chatbot</title>
+  <meta name="theme-color" content="#ffffff">
+  <title>Aer - Local chatbot</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="Aer home"><span class="brand-mark" aria-hidden="true">a</span><span>aer</span><span class="brand-note">a private conversation</span></a>
-    <div class="top-actions"><span id="connection" class="connection" role="status">Connecting to Ollama</span><button id="new-chat" class="quiet" type="button">New chat</button><button id="settings-button" class="quiet" type="button">Settings</button></div>
-  </header>
-  <main class="chat-shell">
-    <section class="chat-heading" aria-labelledby="chat-title">
-      <span class="eyebrow">LOCAL · PRIVATE · YOURS</span>
-      <h1 id="chat-title">A thought, in<br><em>good company.</em></h1>
-      <p>Your conversation stays on this PC. Ask a question, work through an idea, or start with a prompt below.</p>
-    </section>
-    <section id="chat-scroll" class="chat-scroll" aria-label="Conversation">
-      <div id="welcome" class="welcome">
-        <span class="welcome-rule" aria-hidden="true"></span>
-        <p class="welcome-label">A few places to begin</p>
-        <div class="suggestions">
-          <button class="suggestion" type="button" data-suggestion="Explain a tricky idea simply">Explain a tricky idea <span aria-hidden="true">↗</span></button>
-          <button class="suggestion" type="button" data-suggestion="Help me draft something">Help me draft something <span aria-hidden="true">↗</span></button>
-          <button class="suggestion" type="button" data-suggestion="What can you help me with?">What can you help with? <span aria-hidden="true">↗</span></button>
-        </div>
+  <div class="app-shell">
+    <aside id="sidebar" class="sidebar" aria-label="Chat navigation">
+      <div class="sidebar-head">
+        <a class="brand" href="#" aria-label="Aer home"><span class="brand-mark" aria-hidden="true">a</span><span>aer</span></a>
+        <button class="sidebar-toggle" type="button" aria-label="Close sidebar" title="Close sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
       </div>
-      <ol id="messages" class="messages" aria-live="polite" aria-relevant="additions text"></ol>
-      <p id="chat-status" class="chat-status" role="status" aria-live="polite"></p>
-    </section>
-    <section class="composer-wrap" aria-label="Write a message">
-      <form id="command-form" class="composer">
-        <label for="command" class="sr-only">Message Aer</label>
-        <textarea id="command" rows="1" maxlength="8000" placeholder="Message Aer…" autocomplete="off"></textarea>
-        <div class="composer-tools"><span class="local-note"><span class="local-dot" aria-hidden="true"></span>Runs locally on your PC</span><div class="composer-actions"><button id="voice-button" class="voice-button" type="button" aria-label="Start voice input" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg><span id="voice-label">Voice</span></button><button id="stop" class="stop-button" type="button" hidden>Stop</button><button id="send" class="send" type="submit" aria-label="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-6-8-2Z"/><path d="m12 14 4-5"/></svg></button></div></div>
-      </form>
-      <p id="voice-status" class="voice-status" aria-live="polite">Enter to send · Shift + Enter for a new line</p>
-    </section>
-  </main>
+      <button id="new-chat" class="new-chat" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg><span>New chat</span><kbd>Ctrl K</kbd></button>
+      <div class="sidebar-space"></div>
+      <div class="sidebar-footer">
+        <div class="local-card"><span class="local-orbit" aria-hidden="true"><span></span></span><div><strong>Private by design</strong><small>Replies stay on this device</small></div></div>
+        <button id="settings-button" class="sidebar-settings" type="button"><span class="settings-avatar" aria-hidden="true">A</span><span>Settings</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.4.8l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.4-.8l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-1.6L6.5 12.4l1.4-2.4 1.7.7a8 8 0 0 1 1.4-.8l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.4.8l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 1.5Z"/></svg></button>
+      </div>
+    </aside>
+    <button id="sidebar-scrim" class="sidebar-scrim" type="button" aria-label="Close sidebar" hidden></button>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left"><button class="sidebar-toggle topbar-toggle" type="button" aria-label="Open sidebar" title="Toggle sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M9 4v16"/></svg></button><button id="model-button" class="model-title" type="button" aria-haspopup="dialog" title="Choose local model"><span>Aer</span><span class="model-tier">Local</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button></div>
+        <div id="connection" class="connection" role="status" aria-live="polite"><span class="connection-dot" aria-hidden="true"></span><span>Connecting to Ollama</span></div>
+      </header>
+      <main class="chat-main">
+        <section id="chat-scroll" class="chat-scroll" aria-label="Conversation">
+          <div id="welcome" class="welcome">
+            <div class="welcome-mark" aria-hidden="true"><span>a</span></div>
+            <h1>What can I help with?</h1>
+            <p>Ask anything. Your conversation stays on this PC.</p>
+            <div class="suggestions" aria-label="Try a prompt">
+              <button class="suggestion" type="button" data-suggestion="Explain a tricky idea simply"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><path d="m5.6 5.6 12.8 12.8M18.4 5.6 5.6 18.4"/></svg><span>Explain something</span></button>
+              <button class="suggestion" type="button" data-suggestion="Help me draft something"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M8 7h8M8 11h7"/></svg><span>Help me write</span></button>
+              <button class="suggestion" type="button" data-suggestion="Give me a few creative ideas for a weekend project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 22h4"/><path d="M8 14c-1.2-1-2-2.5-2-4a6 6 0 1 1 12 0c0 1.5-.8 3-2 4-.7.6-1 1.2-1 2h-6c0-.8-.3-1.4-1-2Z"/></svg><span>Brainstorm ideas</span></button>
+            </div>
+          </div>
+          <ol id="messages" class="messages" aria-live="polite" aria-relevant="additions text"></ol>
+          <p id="chat-status" class="chat-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="composer-dock" aria-label="Write a message">
+          <form id="command-form" class="composer">
+            <label for="command" class="sr-only">Message Aer</label>
+            <textarea id="command" rows="1" maxlength="8000" placeholder="Message Aer" autocomplete="off"></textarea>
+            <div class="composer-tools"><span class="composer-caption"><span class="local-dot" aria-hidden="true"></span>Local model</span><div class="composer-actions"><button id="voice-button" class="voice-button" type="button" aria-label="Start voice input" aria-pressed="false" title="Use local voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/></svg><span id="voice-label">Voice</span></button><button id="stop" class="stop-button" type="button" hidden>Stop</button><button id="send" class="send" type="submit" aria-label="Send message" title="Send message"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button></div></div>
+          </form>
+          <p id="voice-status" class="voice-status" aria-live="polite">Aer can make mistakes. Check important information.</p>
+        </section>
+      </main>
+    </div>
+  </div>
   <div id="toast" class="toast" role="alert" hidden></div>
   <dialog id="settings-dialog"><form id="settings-form">
-    <div class="dialog-heading"><div><span class="eyebrow">ON THIS DEVICE</span><h2>Chat settings</h2></div><button type="button" id="close-settings" class="icon-button" aria-label="Close settings">×</button></div>
-    <p class="field-note">Aer uses Ollama for chat and local speech tools for voice. No API key or cloud account.</p>
+    <div class="dialog-heading"><div><span class="eyebrow">ON THIS DEVICE</span><h2>Settings</h2></div><button type="button" id="close-settings" class="icon-button" aria-label="Close settings">&times;</button></div>
+    <p class="field-note">Aer uses Ollama for chat and local speech tools for voice. No API key or cloud account is needed.</p>
     <label>Ollama model<input id="local-model" value="qwen3-vl:2b-instruct" required></label>
-    <div class="field-grid"><label>Recognition language<select id="language"><option value="en">English</option><option value="auto">Auto-detect</option><option value="hi">Hindi</option></select></label><label>Speaking voice<select id="local-voice"><option value="af_heart">Heart · US English</option><option value="af_bella">Bella · US English</option><option value="am_adam">Adam · US English</option><option value="bf_emma">Emma · UK English</option><option value="bm_george">George · UK English</option></select></label></div>
-    <label class="check-label"><input id="daily-knowledge" type="checkbox" checked>Keep local knowledge feeds refreshed</label>
-    <p class="field-note">Aer answers regular chat locally. For time-sensitive questions, it can use its refreshed public-source index. Desktop actions are not enabled in this chatbot version.</p>
+    <div class="field-grid"><label>Recognition language<select id="language"><option value="en">English</option><option value="auto">Auto-detect</option><option value="hi">Hindi</option></select></label><label>Speaking voice<select id="local-voice"><option value="af_heart">Heart &middot; US English</option><option value="af_bella">Bella &middot; US English</option><option value="am_adam">Adam &middot; US English</option><option value="bf_emma">Emma &middot; UK English</option><option value="bm_george">George &middot; UK English</option></select></label></div>
+    <label class="check-label"><input id="daily-knowledge" type="checkbox" checked>Refresh public knowledge feeds while Aer is open</label>
+    <p class="field-note">Time-sensitive answers may use the refreshed local feed index. Desktop actions are not enabled in this chatbot.</p>
     <p id="settings-error" role="alert"></p><button class="primary save-button" type="submit">Save settings</button>
   </form></dialog>
   <script type="module" src="app.js"></script>
