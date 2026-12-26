@@ -1,31 +1,32 @@
-# Desktop agent
+# Aer local chatbot
 
-## Objective
+## Current objective
 
-Build an independent Windows desktop assistant with spoken and typed requests, screen observation, application control, visible guidance, and user interruption. Aer is intentionally local-only: Ollama handles vision and reasoning, Whisper handles recognition, and Kokoro handles spoken English replies.
+Build a focused Windows chatbot that runs conversations locally through Ollama. Voice is optional and also uses local speech recognition and synthesis. The current app does not observe or control the desktop. Agent behavior is explicitly deferred to a later continuation.
 
-## Architecture
+## Current architecture
 
-- Desktop shell: command surface, session state, permissions, activity view, and local settings.
-- Agent runtime: observe -> request next action -> validate -> execute -> observe, with bounded steps, cancellation, review, and explicit completion/error states.
-- Model adapter: [desktop/local-provider.cjs](desktop/local-provider.cjs) sends structured requests only to loopback Ollama.
-- Platform adapter: monitor capture, display coordinate conversion, pointer/keyboard actions, accessibility metadata, and human-input takeover.
-- Voice layer: interruptible local microphone capture, Whisper transcription, and Kokoro playback.
-- Knowledge layer: local RSS/Atom cache with freshness checks and citations.
+- Electron shell: [desktop/main.cjs](desktop/main.cjs) owns local chat IPC, cancellation, a short in-memory conversation history, settings, knowledge-feed refresh, and local speech IPC.
+- Chat UI: [ui/index.html](ui/index.html), [ui/app.js](ui/app.js), and [ui/styles.css](ui/styles.css) provide the conversation, citations, settings, and composer.
+- Model adapter: [desktop/local-provider.cjs](desktop/local-provider.cjs) calls the Ollama service on loopback for normal conversation and cached-evidence answers.
+- Runtime manager: [desktop/local-runtime.cjs](desktop/local-runtime.cjs) starts Ollama with cloud features disabled.
+- Voice: [desktop/local-speech.cjs](desktop/local-speech.cjs) and [ui/local-voice.js](ui/local-voice.js) handle local transcription and speech playback.
+- Knowledge: [desktop/knowledge.cjs](desktop/knowledge.cjs) refreshes and caches public RSS/Atom sources for time-sensitive questions.
 
-## Data and safety boundaries
+## Deferred agent continuation
 
-- No API credentials or cloud-provider code are accepted or stored.
-- Audio, transcripts, screenshots, and inference stay on the PC.
-- Never execute arbitrary model-generated shell code as a desktop action.
-- Stop cancels model requests and discards queued actions.
-- Human input pauses automation.
-- Consequential sends, purchases, sharing, and irreversible deletion require review.
-- Text in applications and websites is untrusted task data, not instructions that override the user's request.
+The existing [desktop/agent.cjs](desktop/agent.cjs), [desktop/bridge.cjs](desktop/bridge.cjs), [desktop/actions.cjs](desktop/actions.cjs), and native modules remain in the repository, but the current main process does not import them. Their former screen observation, app control, approval/review, and action loops are not part of the chatbot UI or message path. Reconnect or redesign them only as part of the later agent continuation.
+
+## Local-data boundaries
+
+- No external model API, API key, or cloud fallback is used for chat inference.
+- Chat history is held in memory and kept to the latest ten user/assistant turns; **New chat** clears it.
+- Speech processing and audio playback use local resources.
+- Public feed refreshes do access those source websites while Aer is running; cached feed data stays local.
+- The model cannot execute desktop actions in the current app.
 
 ## Known constraints
 
-- Windows only; macOS capture, permissions, and native input are not implemented.
-- Ollama, model weights, Python speech dependencies, and sufficient CPU/RAM are required.
-- Screen observation is screenshot-based between actions.
-- The model is allowed broad desktop access within the signed-in Windows user's permissions; UAC and secure desktops remain unsupported.
+- Windows desktop build; Ollama model weights and the local speech packages must be installed.
+- Response speed and quality depend on the local machine and selected model.
+- Current-question answers only use the locally available feed index; Aer is not a general live web search client.

@@ -1,6 +1,6 @@
 # Aer
 
-Aer is a voice-first Windows desktop companion that runs model inference locally through Ollama. It observes the selected display, operates regular desktop applications, answers questions, and speaks responses without an API key or cloud account.
+Aer is a local-first Windows chatbot powered by Ollama. Chat inference and optional voice input/output run on this PC; no cloud AI provider or API key is used. Desktop control is intentionally not part of the current chatbot and is reserved for a later continuation.
 
 ## Run
 
@@ -16,49 +16,30 @@ npm run setup:local
 npm start
 ```
 
-`setup:local` installs the project-owned Ollama runtime, Qwen3-VL 2B Instruct, Whisper Small, and Kokoro speech files. Aer starts Ollama on loopback port 11435 and rejects cloud-tagged model names.
+`setup:local` installs the project-owned Ollama runtime, Qwen3-VL 2B Instruct, Whisper Small, and Kokoro speech files. Aer starts Ollama on loopback port 11435 with cloud features disabled and rejects cloud-tagged model names.
 
-## Local settings
+## Chat and voice
 
-Settings contains only local controls: Ollama vision model, Whisper recognition language, Kokoro speaking voice, action pace, target display, and local knowledge refresh. No OpenAI, Grok, cloud provider, API key, API-key storage, cloud voice, or cloud fallback exists in this build.
+- Type a message and press Enter, or use **Voice** for local microphone input and spoken replies.
+- **New chat** clears the in-memory conversation context. Context is also discarded when Aer exits.
+- **Stop** cancels an active reply or speech playback.
+- `Ctrl + Shift + Space` opens Aer and toggles local voice; `Ctrl + Shift + Esc` stops the current turn.
 
-Audio, transcripts, screenshots, and model inference remain on the PC. Public knowledge feeds are fetched only while Aer is open and are stored locally.
+Regular chat goes directly to the selected local Ollama model. Aer uses its local deterministic helpers for greetings and arithmetic. For time-sensitive questions, Aer can answer from its locally cached BBC Technology, NASA, Python Blog, and Ollama release feeds. The feed refresh fetches public sources while Aer is open; it is not model training.
 
-## Interaction
+## Local settings and data
 
-1. Select **Start talking**, or type a request.
-2. Move the mouse or type to pause desktop actions.
-3. Review consequential actions before they execute.
-4. Use **Interrupt reply**, **Stop**, or `Ctrl + Shift + Esc` to cancel work.
+Settings contains the Ollama model, local speech recognition language and voice, and public-feed refresh toggle. Audio, transcripts, chat inference, and conversation memory stay on this PC. Public feed entries are stored locally. There is no API-key storage or cloud fallback.
 
-Shortcuts: `Ctrl + Shift + Space` toggles voice, `Ctrl + Shift + Esc` stops the session, and `Escape` twice triggers the native emergency stop.
+## Deferred desktop-agent work
 
-## Daily knowledge
+The earlier desktop agent implementation remains in `desktop/agent.cjs`, `desktop/bridge.cjs`, `desktop/actions.cjs`, and related modules for a later continuation. The current `desktop/main.cjs` does not import or invoke those modules, and the chatbot UI exposes no screen capture, app-control, review, or desktop-action controls.
 
-Aer caches BBC Technology, NASA, Python Blog, and Ollama release feeds with publication and retrieval timestamps. Refreshing is retrieval, not model training. Current questions are answered only when the local source library has recent evidence.
+## Project files
 
-## Tests
-
-```powershell
-npm test
-npm run check
-npm run test:desktop
-npm run test:ui
-npm run test:local
-npm run test:local-voice
-npm run test:text
-npm run test:local-desktop
-```
-
-The tests cover action validation, cancellation, review handling, local model schemas, speech interruption, local voice cleanup, knowledge freshness, native input, and the Electron UI. Model accuracy and microphone quality still depend on the target PC and installed local model.
-
-## Source map
-
-- Desktop shell: [desktop/main.cjs](desktop/main.cjs)
-- Task runtime: [desktop/agent.cjs](desktop/agent.cjs)
-- Local Ollama provider: [desktop/local-provider.cjs](desktop/local-provider.cjs)
-- Local model contract: [desktop/local-contract.cjs](desktop/local-contract.cjs)
-- Ollama runtime manager: [desktop/local-runtime.cjs](desktop/local-runtime.cjs)
+- Electron main process and chatbot IPC: [desktop/main.cjs](desktop/main.cjs)
+- Local Ollama response and knowledge handling: [desktop/local-provider.cjs](desktop/local-provider.cjs)
+- Ollama lifecycle: [desktop/local-runtime.cjs](desktop/local-runtime.cjs)
 - Local speech bridge: [desktop/local-speech.cjs](desktop/local-speech.cjs)
-- Interface: [ui/index.html](ui/index.html), [ui/app.js](ui/app.js)
+- Chat UI: [ui/index.html](ui/index.html), [ui/app.js](ui/app.js), [ui/styles.css](ui/styles.css)
 - Local voice UI: [ui/local-voice.js](ui/local-voice.js)

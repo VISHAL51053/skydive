@@ -1,22 +1,128 @@
 import {LocalVoiceSession} from './local-voice.js';
+
 const $=id=>document.getElementById(id);
-let status,toastTimer;
-const bars=Array.from({length:29},(_,i)=>{const bar=document.createElement('i');bar.style.height=(8+Math.sin(i/28*Math.PI)*22)+'px';$('wave').append(bar);return bar;});
-function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,6500);}
-function addEntry(speaker,text,elapsed){if(!text)return;$('activity').querySelector('.empty-activity')?.remove();const li=document.createElement('li');if(speaker==='Step'){li.className='action-entry';const content=document.createElement('span');content.textContent=text;li.append(content);if(elapsed){const time=document.createElement('time');time.textContent=(elapsed/1000).toFixed(1)+'s';li.append(time);}}else{const label=document.createElement('span');label.className='speaker';label.textContent=speaker;li.append(label,document.createTextNode(text));}$('activity').append(li);while($('activity').children.length>80)$('activity').firstChild.remove();li.scrollIntoView({block:'nearest'});}
-let voice;
-const voiceOptions={onStatus:(state,message)=>{const active=state!=='off'&&state!=='error';document.body.classList.toggle('voice-active',active);$('voice-label').textContent=state==='connecting'?'Connecting…':state==='error'?'Try again':active?'End voice':'Start talking';$('voice-status').textContent=({off:'Microphone capture is stopped',connecting:'Starting microphone capture',error:message||'Microphone could not start',listening:'Listening · interrupt anytime',hearing:'I’m listening',thinking:'Thinking',speaking:'Speaking',working:'Working · speak to steer'})[state]||state;$('voice-button').setAttribute('aria-pressed',String(active));if(state==='transcribing')$('voice-status').textContent='Transcribing on your PC';if(state==='synthesizing')$('voice-status').textContent='Preparing your spoken reply';if(state==='speaking')$('voice-status').textContent='Speaking · listening paused';$('interrupt-reply').hidden=!['transcribing','working','speaking','synthesizing'].includes(state);if(state==='working')$('voice-status').textContent='Working · use Interrupt reply to speak again';},onTranscript:addEntry,onLevel:level=>bars.forEach((bar,i)=>{bar.style.height=(8+Math.sin(i/28*Math.PI)*(22+level*40)*(level?(.55+Math.random()*.45):1))+'px';}),onError:message=>{toast(message);addEntry('Voice',message);}};
+let status=null,busy=false,toastTimer,voice;
+
+function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,5500);}
+function scrollToLatest(){const area=$('chat-scroll');area.scrollTo({top:area.scrollHeight,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});}
+function updateComposer(){
+  $('send').disabled=busy||!$('command').value.trim();
+  $('stop').hidden=!(busy||voice?.busy||voice?.playing);
+}
+function appendMessage(role,text,sources=[],isError=false){
+  if(!text)return null;
+  $('welcome').hidden=true;
+  const item=document.createElement('li');item.className=`message-row ${role}${isError?' error':''}`;
+  const label=document.createElement('span');label.className='message-label';label.textContent=role==='user'?'You':'Aer';
+  const body=document.createElement('div');body.className='message-body';body.textContent=text;
+  item.append(label,body);
+  if(sources.length){
+    const citations=document.createElement('div');citations.className='citations';
+    for(const source of sources){
+      const button=document.createElement('button');button.type='button';button.className='citation';
+      const title=source.title||source.source||'Source';button.textContent=title;button.title=`${source.source||'Source'} · ${source.publishedAt?new Date(source.publishedAt).toLocaleDateString():'Publication date unavailable'}`;
+      button.addEventListener('click',()=>window.aer.openSource(source.url).catch(error=>toast(error.message)));
+      citations.append(button);
+    }
+    item.append(citations);
+  }
+  $('messages').append(item);scrollToLatest();return item;
+}
+function setConnection(value){
+  const model=status?.config?.localModel;
+  const online=value?.local?.online===true;
+  const available=online&&(!model||value.local.models?.some(name=>name===model||name.startsWith(model+':')));
+  $('connection').classList.toggle('ready',available);$('connection').classList.toggle('offline',!online);
+  $('connection').textContent=!online?'Starting local Ollama':available?'Ollama · ready':'Ollama · model unavailable';
+  $('connection').title=!online?'Aer is starting the local model service.':available?`Connected to local model ${model}`:`Pull or install ${model} to chat.`;
+  if(value?.speech?.ready===false)$('voice-button').title='Local voice files are not ready. Run npm run setup:local.';
+}
+function showKnowledge(value){
+  if(!value)return;
+  const fresh=value.sources?.filter(source=>source.lastSuccess).length||0;
+  $('daily-knowledge').checked=status?.config?.dailyKnowledge!==false;
+  $('daily-knowledge').title=`${value.count||0} cached entries across ${fresh} recently refreshed feeds.`;
+}
+function showSettings(){
+  if(!status)return;
+  const c=status.config;$('local-model').value=c.localModel||'qwen3-vl:2b-instruct';$('local-voice').value=c.localVoice||'af_heart';$('language').value=c.language||'en';$('daily-knowledge').checked=c.dailyKnowledge!==false;
+  $('settings-error').textContent='';$('settings-dialog').showModal();$('local-model').focus();
+}
+function voiceStatus(state,message){
+  const active=state!=='off'&&state!=='error';
+  $('voice-button').setAttribute('aria-pressed',String(active));$('voice-button').classList.toggle('active',active);
+  $('voice-label').textContent=state==='connecting'?'Starting…':state==='error'?'Voice':active?'Listening':'Voice';
+  const phrases={off:'Enter to send · Shift + Enter for a new line',connecting:'Starting local voice…',listening:'Listening on this PC',hearing:'Listening…',transcribing:'Transcribing on this PC…',working:'Aer is replying…',synthesizing:'Preparing spoken reply…',speaking:'Speaking locally…',error:message||'Voice could not start'};
+  $('voice-status').textContent=phrases[state]||message||state;$('stop').hidden=!(busy||['transcribing','working','synthesizing','speaking'].includes(state));
+}
+const voiceOptions={
+  api:window.aer,
+  onStatus:voiceStatus,
+  onTranscript:(_speaker,text)=>{appendMessage('user',text);$('chat-status').textContent='';updateComposer();},
+  onLevel:level=>document.body.style.setProperty('--voice-level',String(level)),
+  onError:message=>toast(message)
+};
 voice=new LocalVoiceSession(voiceOptions);
-function selectVoice(){voice.disconnect();voice=new LocalVoiceSession(voiceOptions);}
-async function toggleVoice(){if(voice.connected||voice.connecting){voice.disconnect();await window.aer.stop();return;}if(!status){toast('Desktop setup is still loading.');return;}await voice.connect();}
-function openSettings(){if(document.body.classList.contains('compact'))window.aer.compact();$('settings-dialog').showModal();$('local-model').focus();}
-function fillSettings(){if(!status)return;const c=status.config;$('local-model').value=c.localModel;$('local-voice').value=c.localVoice;$('language').value=c.language;$('speed').value=c.speed;$('daily-knowledge').checked=c.dailyKnowledge;$('monitor').replaceChildren();for(const d of status.native?.displays||[]){const o=document.createElement('option');o.value=d.id;o.textContent=`Display ${d.id+1} — ${d.width} × ${d.height}${d.primary?' (primary)':''}`;$('monitor').append(o);}if(!$('monitor').options.length){const o=document.createElement('option');o.value=c.monitor;o.textContent='Display '+(c.monitor+1);$('monitor').append(o);}$('monitor').value=String(c.monitor);$('connection').textContent='Local Ollama mode';$('connection').classList.add('ready');showKnowledge(status.knowledge);}
-function showKnowledge(value){if(!value)return;const successful=value.sources.filter(s=>s.lastSuccess),failed=value.sources.filter(s=>s.error);const latest=successful.map(s=>s.lastSuccess).sort().at(-1);$('knowledge-status').textContent=`${value.count} source entries${latest?' · '+new Date(latest).toLocaleDateString():''}${failed.length?' · '+failed.length+' refresh errors':''}`;$('knowledge-status').title=value.sources.map(s=>`${s.name}: ${s.error||s.lastSuccess||'not refreshed'}`).join('\n');}
-$('interrupt-reply').onclick=()=>voice.interrupt?.();$('refresh-knowledge').onclick=async()=>{const button=$('refresh-knowledge');button.disabled=true;try{const result=await window.aer.refreshKnowledge();showKnowledge(result);toast(result.sources.some(s=>s.error)?'Some sources could not refresh. Hover the knowledge status for details.':'Knowledge sources refreshed.');}catch(error){toast(error.message);}finally{button.disabled=false;}};
-$('settings-button').onclick=openSettings;$('close-settings').onclick=()=>$('settings-dialog').close();$('voice-button').onclick=()=>toggleVoice().catch(error=>toast(error.message));$('stop').onclick=async()=>{voice.disconnect();await window.aer.stop();};$('compact').onclick=()=>window.aer.compact();
-$('settings-form').onsubmit=async event=>{event.preventDefault();$('settings-error').textContent='';try{voice.disconnect();await window.aer.pause();const result=await window.aer.saveSettings({localModel:$('local-model').value.trim(),localVoice:$('local-voice').value,language:$('language').value,dailyKnowledge:$('daily-knowledge').checked,speed:$('speed').value,monitor:Number($('monitor').value)});status={...status,...result};fillSettings();selectVoice();$('settings-dialog').close();toast('Local settings saved.');}catch(error){$('settings-error').textContent=error.message;}};
-$('command-form').onsubmit=async event=>{event.preventDefault();const task=$('command').value.trim();if(!task)return;if(!status){toast('Desktop setup is still loading.');return;}$('command').value='';try{await window.aer.run(task);}catch(error){toast(error.message);}};$('preview-button').onclick=async()=>{$('preview-button').disabled=true;try{const frame=await window.aer.capture();showFrame(frame);}catch(error){toast(error.message);}finally{$('preview-button').disabled=false;}};
-function showFrame(frame){$('screen-image').src='data:image/jpeg;base64,'+frame.image;$('screen-image').hidden=false;$('screen-empty').hidden=true;}
-$('clear').onclick=()=>{$('activity').replaceChildren();};$('approve').onclick=()=>window.aer.review(true);$('reject').onclick=()=>window.aer.review(false);
-if(window.aer){window.aer.onEvent(event=>{switch(event.type){case 'state':$('state-title').textContent=({observing:'Looking',thinking:'Thinking',acting:'Working',done:'Done',stopped:'Paused',error:'Needs your attention',review:'Your review'})[event.state]||event.state;$('state-detail').textContent=event.message;$('state-dot').className='state-dot '+(['observing','thinking','acting'].includes(event.state)?'busy':event.state==='error'?'error':'');if(event.state==='error'||event.state==='stopped')addEntry('Aer',event.message);break;case 'frame':showFrame(event);break;case 'task':addEntry('Request',event.task);break;case 'reply':addEntry('Aer',event.text);for(const source of event.sources||[]){addEntry('Source',`${source.source} · Published: ${source.publishedAt?new Date(source.publishedAt).toLocaleDateString():'unknown'} · Retrieved: ${new Date(source.retrievedAt).toLocaleDateString()}`);const link=document.createElement('button');link.className='text-button';link.textContent=source.title;link.onclick=()=>window.aer.openSource(source.url).catch(error=>toast(error.message));$('activity').lastElementChild.append(document.createElement('br'),link);}break;case 'knowledge':if(status)status.knowledge=event.status;showKnowledge(event.status);break;case 'action':addEntry('Step',event.summary,event.elapsed);break;case 'compact':document.body.classList.toggle('compact',event.value);break;case 'stop-all':voice.disconnect();break;case 'toggle-voice':toggleVoice().catch(error=>toast(error.message));break;case 'review':$('review-summary').textContent=event.summary;$('review-panel').hidden=false;$('approve').focus();break;case 'review-end':$('review-panel').hidden=true;break;}});window.aer.config().then(value=>{status=value;fillSettings();selectVoice();window.aer.status().then(value=>{status={...value,config:status.config};fillSettings();if(value.native?.error)addEntry('Setup','Desktop control: '+value.native.error);if(value.speech?.error||value.speech?.ready===false)addEntry('Setup','Voice: '+(value.speech.error||'Local speech files or packages are missing. Run npm run setup:local.'));}).catch(error=>addEntry('Setup',error.message));}).catch(error=>{toast(error.message);$('connection').textContent='Desktop unavailable';});}else{$('connection').textContent='Desktop app required';$('voice-button').disabled=true;toast('Launch Aer with npm start to enable desktop and voice access.');}
+
+async function submitChat(text){
+  const message=String(text||'').trim();if(!message||busy)return;
+  appendMessage('user',message);$('command').value='';$('command').style.height='auto';$('chat-status').textContent='Thinking locally…';busy=true;updateComposer();
+  try{
+    const result=await window.aer.run(message);
+    if(!result.ok&&result.message!=='Response cancelled.')$('chat-status').textContent='';
+  }catch(error){$('chat-status').textContent='';appendMessage('assistant',error.message,[],true);}
+  finally{busy=false;updateComposer();}
+}
+async function toggleVoice(){
+  if(voice.connected||voice.connecting){voice.disconnect();await window.aer.pause();return;}
+  if(!status){toast('Aer is still connecting to Ollama.');return;}
+  await voice.connect();
+}
+async function refreshStatus(){
+  try{const value=await window.aer.status();status={...status,...value};setConnection(value);showKnowledge(value.knowledge);}
+  catch(error){$('connection').classList.add('offline');$('connection').textContent='Local service unavailable';$('connection').title=error.message;}
+}
+
+$('command-form').addEventListener('submit',event=>{event.preventDefault();submitChat($('command').value);});
+$('command').addEventListener('input',()=>{const input=$('command');input.style.height='auto';input.style.height=Math.min(input.scrollHeight,160)+'px';updateComposer();});
+$('command').addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();$('command-form').requestSubmit();}});
+$('voice-button').addEventListener('click',()=>toggleVoice().catch(error=>toast(error.message)));
+$('stop').addEventListener('click',async()=>{voice.disconnect();try{await window.aer.stop();}catch(error){toast(error.message);}busy=false;$('chat-status').textContent='Stopped';updateComposer();});
+$('new-chat').addEventListener('click',async()=>{
+  voice.disconnect();busy=false;$('messages').replaceChildren();$('welcome').hidden=false;$('chat-status').textContent='';$('command').value='';$('command').style.height='auto';updateComposer();
+  try{await window.aer.clearChat();}catch(error){toast(error.message);}
+});
+document.querySelectorAll('[data-suggestion]').forEach(button=>button.addEventListener('click',()=>submitChat(button.dataset.suggestion)));
+$('settings-button').addEventListener('click',showSettings);$('close-settings').addEventListener('click',()=>$('settings-dialog').close());
+$('settings-dialog').addEventListener('click',event=>{if(event.target===$('settings-dialog'))$('settings-dialog').close();});
+$('settings-form').addEventListener('submit',async event=>{
+  event.preventDefault();$('settings-error').textContent='';
+  try{
+    if(busy)throw new Error('Stop the current reply before changing settings.');
+    voice.disconnect();await window.aer.pause();
+    const result=await window.aer.saveSettings({localModel:$('local-model').value.trim(),localVoice:$('local-voice').value,language:$('language').value,dailyKnowledge:$('daily-knowledge').checked});
+    status={...status,...result};$('settings-dialog').close();await refreshStatus();toast('Local settings saved.');
+  }catch(error){$('settings-error').textContent=error.message;}
+});
+
+window.aer.onEvent(event=>{
+  if(event.type==='reply'){
+    appendMessage('assistant',event.text,event.sources||[]);$('chat-status').textContent='';
+  }else if(event.type==='state'){
+    if(event.state==='thinking')$('chat-status').textContent=event.message||'Thinking locally…';
+    if(event.state==='done')$('chat-status').textContent='';
+    if(event.state==='ready')$('chat-status').textContent='';
+    if(event.state==='error'){$('chat-status').textContent='';appendMessage('assistant',event.message||'Something went wrong.',[],true);}
+  }else if(event.type==='stop-all'){
+    voice.disconnect();busy=false;$('chat-status').textContent=event.message||'Stopped';updateComposer();
+  }else if(event.type==='toggle-voice')toggleVoice().catch(error=>toast(error.message));
+  else if(event.type==='knowledge'&&status){status.knowledge=event.status;showKnowledge(event.status);}
+  else if(event.type==='knowledge-error')toast(event.message);
+});
+
+window.aer.config().then(value=>{
+  status=value;showKnowledge(value.knowledge);$('daily-knowledge').checked=value.config.dailyKnowledge!==false;refreshStatus();
+  setInterval(refreshStatus,5000);
+}).catch(error=>{$('connection').textContent='Local service unavailable';$('connection').classList.add('offline');toast(error.message);});
 window.addEventListener('beforeunload',()=>voice.disconnect());
+updateComposer();
