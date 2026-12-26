@@ -1,18 +1,17 @@
-const {app,BrowserWindow,ipcMain,globalShortcut,session,shell}=require('electron');
 const {join}=require('node:path');
 const {pathToFileURL}=require('node:url');
 const fs=require('node:fs');
-const {LocalRuntime}=require('./local-runtime.cjs');
+const {app,BrowserWindow,ipcMain,globalShortcut,session,shell}=require('electron');
 const {LocalSpeech}=require('./local-speech.cjs');
 const {Knowledge}=require('./knowledge.cjs');
-const {LocalProvider,answerConversation,answerArithmetic}=require('./local-provider.cjs');
+const {GeminiProvider,getGeminiApiKey}=require('./gemini-provider.cjs');
 if(process.env.AER_TEST_USER_DATA)app.setPath('userData',process.env.AER_TEST_USER_DATA);
 if(!process.env.AER_TEST_USER_DATA&&!app.requestSingleInstanceLock()){app.quit();process.exit(0);}
 let win,chatController,knowledgeTimer;
 app.on('second-instance',()=>{if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}});
-const runtime=new LocalRuntime(),speech=new LocalSpeech(),knowledge=new Knowledge();
+const speech=new LocalSpeech(),knowledge=new Knowledge();
 let conversationHistory=[];
-let config={localModel:'qwen3-vl:2b-instruct',localVoice:'af_heart',language:'en',monitor:0,speed:'balanced',dailyKnowledge:true};
+let config={geminiModel:'gemini-3.5-flash-lite',localVoice:'af_heart',language:'en',monitor:0,speed:'balanced',dailyKnowledge:true};
 const settings=()=>config;
 const emit=event=>{if(win&&!win.isDestroyed())win.webContents.send('aer:event',event);};
 const file=join(__dirname,'../ui/index.html');
@@ -21,9 +20,8 @@ function remember(user,assistant){conversationHistory.push({role:'user',content:
 function isCurrentQuestion(text){return /\b(latest|today|current|recent|news|updated?|right now|this week|this month)\b/i.test(text);}
 app.whenReady().then(()=>{
   const configFile=join(app.getPath('userData'),'aer-settings.json');
-  try{const disk=JSON.parse(fs.readFileSync(configFile,'utf8'));const saved=disk.config||{};config={...config,localModel:saved.localModel||config.localModel,localVoice:saved.localVoice||config.localVoice,language:saved.language||config.language,monitor:Number.isInteger(saved.monitor)?saved.monitor:config.monitor,speed:saved.speed||config.speed,dailyKnowledge:saved.dailyKnowledge!==false};}catch{}
-  if(config.localModel==='qwen3-vl:4b')config.localModel='qwen3-vl:2b-instruct';
-  win=new BrowserWindow({width:1040,height:820,minWidth:600,minHeight:560,backgroundColor:'#f5f4f0',title:'Aer - Local chatbot',autoHideMenuBar:true,webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
+  try{const disk=JSON.parse(fs.readFileSync(configFile,'utf8'));const saved=disk.config||{};config={...config,geminiModel:saved.geminiModel==='gemini-4-hydrogen'?config.geminiModel:saved.geminiModel||config.geminiModel,localVoice:saved.localVoice||config.localVoice,language:saved.language||config.language,monitor:Number.isInteger(saved.monitor)?saved.monitor:config.monitor,speed:saved.speed||config.speed,dailyKnowledge:saved.dailyKnowledge!==false};}catch{}
+  win=new BrowserWindow({width:1040,height:820,minWidth:600,minHeight:560,backgroundColor:'#f5f4f0',title:'Aer - Gemini chatbot',autoHideMenuBar:true,webPreferences:{preload:join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:false}});
   win.setContentProtection(true);
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
   win.webContents.on('will-navigate',event=>event.preventDefault());
@@ -34,30 +32,30 @@ app.whenReady().then(()=>{
     if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||event.senderFrame.url!==pathToFileURL(file).href)throw new Error('Untrusted IPC sender');
     try{return {ok:true,value:await fn(...args)};}catch(error){return {ok:false,error:error.message};}
   });
-  const local=new LocalProvider({settings,runtime,knowledge});
+  const gemini=new GeminiProvider({settings,knowledge});
   handle('aer:config',()=>({config,knowledge:knowledge.status()}));
   handle('aer:status',async()=>{
-    const [ollama,speechStatus]=await Promise.all([runtime.status(),speech.request({op:'status'}).catch(error=>({ready:false,error:error.message}))]);
-    return {config,platform:process.platform,local:ollama,speech:speechStatus,knowledge:knowledge.status()};
+    const speechStatus=await speech.request({op:'status'}).catch(error=>({ready:false,error:error.message}));
+    return {config,platform:process.platform,gemini:{available:Boolean(getGeminiApiKey()),model:config.geminiModel},speech:speechStatus,knowledge:knowledge.status()};
   });
   handle('aer:settings',async input=>{
     if(chatController&&!chatController.signal.aborted)throw new Error('Cancel the current reply before changing settings.');
     if(!input||typeof input!=='object')throw new Error('Invalid settings');
-    if(typeof input.localModel!=='string'||!/^[a-zA-Z0-9_.:-]{1,100}$/.test(input.localModel)||/cloud/i.test(input.localModel))throw new Error('Choose a local model name');
+    if(typeof input.geminiModel!=='string'||!/^[a-zA-Z0-9_.-]{1,100}$/.test(input.geminiModel))throw new Error('Choose a valid Gemini model name');
     if(!['af_heart','af_bella','am_adam','bf_emma','bm_george'].includes(input.localVoice))throw new Error('Invalid local voice');
     if(!['en','hi','auto'].includes(input.language))throw new Error('Invalid recognition language');
-    config={...config,localModel:input.localModel,localVoice:input.localVoice,language:input.language,dailyKnowledge:input.dailyKnowledge===true};
+    config={...config,geminiModel:input.geminiModel,localVoice:input.localVoice,language:input.language,dailyKnowledge:input.dailyKnowledge===true};
     fs.writeFileSync(configFile,JSON.stringify({config}));return {config};
   });
   handle('aer:run',async task=>{
     if(typeof task!=='string'||!task.trim()||task.length>8000)throw new Error('Enter a message between 1 and 8000 characters.');
     chatController?.abort();const controller=new AbortController();chatController=controller;
-    emit({type:'state',state:'thinking',message:'Thinking locally'});
+    emit({type:'state',state:'thinking',message:'Thinking with Gemini'});
     try{
-      const quick=answerConversation(task)||answerArithmetic(task);
-      const result=quick?{ok:true,message:quick,sources:[]}:isCurrentQuestion(task)?await local.answer(task,controller.signal,conversationHistory):{ok:true,message:await local.reply(task,conversationHistory,controller.signal),sources:[]};
+      let streamed=false;
+      const result=isCurrentQuestion(task)?await gemini.answer(task,controller.signal,conversationHistory):{ok:true,message:await gemini.reply(task,conversationHistory,controller.signal,chunk=>{streamed=true;emit({type:'reply-delta',text:chunk});}),sources:[]};
       controller.signal.throwIfAborted();remember(task,result.message);
-      emit({type:'reply',text:result.message,sources:result.sources||[]});emit({type:'state',state:'done',message:'Ready when you are'});return result;
+      if(!streamed)emit({type:'reply',text:result.message,sources:result.sources||[]});emit({type:'state',state:'done',message:'Ready when you are'});return result;
     }catch(error){
       if(controller.signal.aborted)return {ok:false,message:'Response cancelled.'};
       emit({type:'state',state:'error',message:error.message});return {ok:false,message:error.message};
@@ -72,12 +70,11 @@ app.whenReady().then(()=>{
   handle('aer:knowledge-refresh',async()=>{const result=await knowledge.refresh(true);emit({type:'knowledge',status:result});return result;});
   handle('aer:open-source',async url=>{if(typeof url!=='string'||!knowledge.cache.entries.some(entry=>entry.url===url))throw new Error('Unknown source');const parsed=new URL(url);if(parsed.protocol!=='https:')throw new Error('Invalid source URL');await shell.openExternal(url);});
   win.loadFile(file);
-  local.warm();
   const refresh=()=>{if(config.dailyKnowledge&&!process.env.AER_TEST_USER_DATA)knowledge.refresh().then(status=>emit({type:'knowledge',status})).catch(error=>emit({type:'knowledge-error',message:error.message}));};
   refresh();knowledgeTimer=setInterval(refresh,3600000);
   globalShortcut.register('CommandOrControl+Shift+Space',()=>{win.show();win.focus();emit({type:'toggle-voice'});});
   globalShortcut.register('CommandOrControl+Shift+Escape',()=>stop('Cancelled by shortcut'));
   win.on('closed',()=>{stop('Window closed');app.quit();});
 });
-app.on('will-quit',()=>{clearInterval(knowledgeTimer);globalShortcut.unregisterAll();speech.stop();runtime.stop();});
+app.on('will-quit',()=>{clearInterval(knowledgeTimer);globalShortcut.unregisterAll();speech.stop();});
 app.on('window-all-closed',()=>app.quit());
